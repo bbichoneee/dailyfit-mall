@@ -100,7 +100,6 @@
   .toast { position: fixed; bottom: 96px; left: 50%; transform: translateX(-50%); background: rgba(17,17,17,0.9); color: #FFF; font-size: 14px; padding: 11px 18px; border-radius: 22px; z-index: 30; white-space: nowrap; }
   .footer { padding: 28px 16px; font-size: 11px; color: #AAA; text-align: center; }
   .fit-panel { margin: 16px; padding: 18px; background: #F7F5F2; border: 1px solid #E7E1D8; border-radius: 12px; }
-  .sheet .fit-panel { margin: 0 0 16px; }
   .fit-eyebrow { font-size: 11px; color: #71634E; letter-spacing: .06em; }
   .fit-panel h3 { font-size: 17px; margin: 8px 0; line-height: 1.5; }
   .fit-panel p, .fit-dialog p { font-size: 13px; color: #666; line-height: 1.7; margin: 8px 0; }
@@ -338,7 +337,7 @@ function editFit() {
     fitSession.profile = { height: Number(f.get('height')), weight: Number(f.get('weight')), usual: f.get('usual') };
     fitEvent(p ? 'body_updated' : 'body_registered');
     d.close(); render();
-    document.querySelector('.sheet .fit-panel button, .fit-panel button')?.focus();
+    document.querySelector('.fit-panel button')?.focus();
   });
   document.body.append(d); document.body.style.overflow = 'hidden'; d.showModal();
 }
@@ -363,10 +362,10 @@ function DetailPage() {
       ${priceRow(p)}
       <p class="rv">★ ${p.rating} · 리뷰 ${p.reviews}</p>
     </div>
-    ${!state.sheetOpen ? fitPanel(p) : ""}
     <div class="tabs"><span class="tab on">상품정보</span><span class="tab">리뷰 ${p.reviews}</span><span class="tab">문의</span></div>
     ${detailImages}
     ${sizeTable}
+    ${fitPanel(p)}
     <p class="notice">배송: 결제 후 1~3일 이내 출고 · 교환/반품: 수령 후 7일 이내 신청 가능</p>
     <div class="bottom-bar">
       <button class="heart" aria-label="찜하기">♡</button>
@@ -387,7 +386,6 @@ function OptionSheet(p) {
     <div class="sheet" role="dialog" aria-label="옵션 선택">
       <div class="handle"></div>
       <div class="sheet-head"><b>옵션 선택</b></div>
-      ${fitPanel(p)}
       <p class="label">사이즈</p>
       ${p.sizes.map((s) => `
         <button class="radio ${state.selectedSize === s.size ? "on" : ""}" ${s.stock === "품절" ? "disabled" : ""} onclick="pickSize('${s.size}')">
