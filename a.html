@@ -99,7 +99,8 @@
 
   .toast { position: fixed; bottom: 96px; left: 50%; transform: translateX(-50%); background: rgba(17,17,17,0.9); color: #FFF; font-size: 14px; padding: 11px 18px; border-radius: 22px; z-index: 30; white-space: nowrap; }
   .footer { padding: 28px 16px; font-size: 11px; color: #AAA; text-align: center; }
-  .model-info { padding: 14px 16px; background: #F7F5F2; font-size: 13px; line-height: 1.8; }
+  .model-info { margin: 8px 16px 16px; font-size: 12px; color: #666; line-height: 1.8; }
+  .model-info span { display: inline-block; margin-right: 12px; }
   .measure-link { display: block; padding: 12px 0; text-decoration: underline; font-size: 14px; font-weight: 600; }
   .measure-dialog { position: fixed; inset: auto 0 0; margin: 0 auto; width: 100%; max-width: 430px; max-height: 85dvh; border: 0; border-radius: 18px 18px 0 0; padding: 20px 16px calc(20px + env(safe-area-inset-bottom)); overflow-y: auto; }
   .measure-dialog::backdrop { background: rgba(0,0,0,.45); }
@@ -278,7 +279,6 @@ function DetailPage() {
     </div>` : "";
   return `${topBar(true)}
     <div class="hero">${productImage(p, 220)}<span class="counter">1/5</span></div>
-    ${p.model ? `<p class="model-info"><b>모델 사이즈</b><br>${p.model.height ? `키 ${p.model.height}cm` : ""}${p.model.weight ? ` · 몸무게 ${p.model.weight}kg` : ""}${p.model.size ? ` · 착용 사이즈 ${p.model.size}` : ""}</p>` : ""}
     <div class="info">
       <p class="brand">${p.brand} ›</p>
       <p class="name">${p.name}</p>
@@ -289,6 +289,7 @@ function DetailPage() {
     </div>
     <div class="tabs"><span class="tab on">상품정보</span><span class="tab">리뷰 ${p.reviews}</span><span class="tab">문의</span></div>
     ${detailImages}
+    ${p.model ? `<p class="model-info">${p.model.height || p.model.weight ? `<span>모델 사이즈 : ${[p.model.height ? `${p.model.height}cm` : "", p.model.weight ? `${p.model.weight}kg` : ""].filter(Boolean).join("/ ")}</span>` : ""}${p.model.size ? `<span>착용 사이즈 : ${p.model.size.toLowerCase()}</span>` : ""}</p>` : ""}
     ${sizeTable}
     <p class="notice">배송: 결제 후 1~3일 이내 출고 · 교환/반품: 수령 후 7일 이내 신청 가능</p>
     <div class="bottom-bar">
