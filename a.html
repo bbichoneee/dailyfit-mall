@@ -100,7 +100,6 @@
   .toast { position: fixed; bottom: 96px; left: 50%; transform: translateX(-50%); background: rgba(17,17,17,0.9); color: #FFF; font-size: 14px; padding: 11px 18px; border-radius: 22px; z-index: 30; white-space: nowrap; }
   .footer { padding: 28px 16px; font-size: 11px; color: #AAA; text-align: center; }
   .model-info { margin: 8px 16px 16px; font-size: 12px; color: #666; line-height: 1.8; }
-  .model-info span { display: inline-block; margin-right: 12px; }
   .measure-link { display: block; padding: 12px 0; text-decoration: underline; font-size: 14px; font-weight: 600; }
   .measure-dialog { position: fixed; inset: auto 0 0; margin: 0 auto; width: 100%; max-width: 430px; max-height: 85dvh; border: 0; border-radius: 18px 18px 0 0; padding: 20px 16px calc(20px + env(safe-area-inset-bottom)); overflow-y: auto; }
   .measure-dialog::backdrop { background: rgba(0,0,0,.45); }
@@ -180,6 +179,93 @@ const PRODUCTS = [
   }
 ];
 
+// Shared review schema: keep this block identical in admin.html and a.html.
+const ProductReview = (() => {
+  const key = 'dailyfit.product-review.v1';
+  const statuses = ['미입력', '검수 대기', '검수 완료', '수정 요청'];
+  const copy = value => JSON.parse(JSON.stringify(value));
+  const blank = value => value == null || String(value).trim() === '';
+  const number = value => !blank(value) && /^[+-]?(?:\d+\.?\d*|\.\d+)$/.test(String(value).trim()) && Number.isFinite(Number(value));
+  const measurement = value => number(value) && Number(value) >= 1 && Number(value) <= 200;
+  const positive = value => number(value) && Number(value) > 0;
+  const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[char]));
+  function empty(product, kind) {
+    return { status: '미입력', start: '', end: '', reason: '', data: kind === 'measure'
+      ? { cols: [], rows: Object.fromEntries(product.sizes.map(s => [s.size, []])) }
+      : { height: '', weight: '', size: '' } };
+  }
+  function initial() {
+    return { version: 1, products: Object.fromEntries(PRODUCTS.map(product => [product.id,
+      Object.fromEntries(['measure', 'model'].map(kind => [kind, product[kind]
+        ? { ...empty(product, kind), status: '검수 완료', data: copy(product[kind]) }
+        : empty(product, kind)]))])) };
+  }
+  function read() {
+    const raw = localStorage.getItem(key);
+    if (raw === null) return initial();
+    const store = JSON.parse(raw);
+    if (store?.version !== 1 || !store.products || typeof store.products !== 'object') throw new Error('Invalid review store');
+    for (const product of PRODUCTS) {
+      const record = store.products[product.id];
+      if (!record || typeof record !== 'object') throw new Error('Missing product review');
+      for (const kind of ['measure', 'model']) {
+        const section = record[kind];
+        if (!section || !statuses.includes(section.status) || !section.data || typeof section.data !== 'object' ||
+            !['start', 'end', 'reason'].every(field => typeof section[field] === 'string')) throw new Error('Invalid review section');
+        if (kind === 'measure' && (!Array.isArray(section.data.cols) || !section.data.cols.every(c => typeof c === 'string') ||
+            !section.data.rows || !product.sizes.every(s => Array.isArray(section.data.rows[s.size])))) throw new Error('Invalid measurement data');
+      }
+    }
+    return store;
+  }
+  function write(store) { localStorage.setItem(key, JSON.stringify(store)); }
+  function validDate(value) {
+    if (value === '') return true;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+    const date = new Date(value + 'T00:00:00Z');
+    return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
+  }
+  function dateError(section) {
+    return !validDate(section.start) || !validDate(section.end) || (section.start && section.end && section.end < section.start);
+  }
+  function errors(product, kind, section) {
+    const issues = [];
+    const data = section.data;
+    if (kind === 'measure') {
+      if (!data.cols.length || data.cols.some(blank) || product.sizes.some(s => data.cols.some((_, i) => blank(data.rows[s.size]?.[i])))) issues.push('필수 정보를 입력해주세요');
+      if (data.cols.some((_, i) => product.sizes.some(s => !blank(data.rows[s.size]?.[i]) && !measurement(data.rows[s.size][i])))) issues.push('1~200 범위의 숫자(cm)로 입력해주세요');
+      const names = data.cols.map(c => c.trim());
+      if (new Set(names).size !== names.length) issues.push('실측 항목 이름을 구분해주세요');
+    } else {
+      if ([data.height, data.weight, data.size].some(blank)) issues.push('필수 정보를 입력해주세요');
+      if ([data.height, data.weight].some(value => !blank(value) && !positive(value))) issues.push('양수인 숫자로 입력해주세요');
+      if (!blank(data.size) && !product.sizes.some(s => s.size === data.size)) issues.push('해당 상품의 사이즈를 선택해주세요');
+    }
+    if (dateError(section)) issues.push('노출 기간을 확인해주세요');
+    return issues;
+  }
+  function today() {
+    const parts = new Intl.DateTimeFormat('en', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date());
+    const value = type => parts.find(part => part.type === type).value;
+    return `${value('year')}-${value('month')}-${value('day')}`;
+  }
+  function inPeriod(section) {
+    const day = today();
+    return section.status === '검수 완료' && !dateError(section) && (!section.start || section.start <= day) && (!section.end || section.end >= day);
+  }
+  function visible(product, kind, section) {
+    if (!section || !inPeriod(section)) return null;
+    if (kind === 'model') return errors(product, kind, section).length ? null : copy(section.data);
+    // Omit incomplete columns from both table and diagram; never infer or convert a value.
+    const data = section.data;
+    const indexes = data.cols.map((_, i) => i).filter(i => !blank(data.cols[i]) && product.sizes.every(s => measurement(data.rows[s.size]?.[i])));
+    if (!indexes.length) return null;
+    return { cols: indexes.map(i => data.cols[i]), rows: Object.fromEntries(product.sizes.map(s => [s.size, indexes.map(i => data.rows[s.size][i])])) };
+  }
+  return { key, copy, escape, initial, read, write, errors, today, visible };
+})();
+// End shared review schema.
+
 // ===================================================
 // 2. 화면 상태
 // ===================================================
@@ -201,6 +287,21 @@ const won = (n) => n.toLocaleString("ko-KR") + "원";
 const salePrice = (p) => Math.round(p.price * (100 - p.discount) / 100 / 100) * 100;
 const findProduct = (id) => PRODUCTS.find((p) => p.id === id);
 const cartCount = () => state.cart.reduce((s, i) => s + i.qty, 0);
+
+let reviewStore = null;
+function loadReviewStore() {
+  try { reviewStore = ProductReview.read(); }
+  catch { reviewStore = null; } // Unreadable data must not expose unreviewed information.
+}
+function reviewedProduct(id) {
+  const p = findProduct(id);
+  const reviews = reviewStore?.products[p.id];
+  return { ...p,
+    measure: reviews ? ProductReview.visible(p, 'measure', reviews.measure) : null,
+    model: reviews ? ProductReview.visible(p, 'model', reviews.model) : null
+  };
+}
+const reviewEscape = ProductReview.escape;
 
 function go(page, productId) {
   state.page = page;
@@ -267,14 +368,14 @@ function HomePage() {
 // 5. 화면: 상품 상세
 // ===================================================
 function DetailPage() {
-  const p = findProduct(state.productId);
+  const p = reviewedProduct(state.productId);
   const detailImages = Array.from({ length: 12 }, (_, i) => `<div class="detail-img">상세 이미지 ${i + 1}/12</div>`).join("");
   // 실측 사이즈 표: 상세 이미지 12장 아래, 페이지 맨 아래에 있음
   const sizeTable = p.measure ? `
     <div class="size-table">
       <h4>실측 사이즈 (cm)</h4>
-      <table><tr><th>사이즈</th>${p.measure.cols.map((c) => `<th>${c}</th>`).join("")}</tr>
-      ${Object.entries(p.measure.rows).map(([s, v]) => `<tr><td>${s}</td>${v.map((x) => `<td>${x}</td>`).join("")}</tr>`).join("")}
+      <table><tr><th>사이즈</th>${p.measure.cols.map((c) => `<th>${reviewEscape(c)}</th>`).join("")}</tr>
+      ${Object.entries(p.measure.rows).map(([s, v]) => `<tr><td>${reviewEscape(s)}</td>${v.map((x) => `<td>${reviewEscape(x)}</td>`).join("")}</tr>`).join("")}
       </table>
     </div>` : "";
   return `${topBar(true)}
@@ -289,7 +390,7 @@ function DetailPage() {
     </div>
     <div class="tabs"><span class="tab on">상품정보</span><span class="tab">리뷰 ${p.reviews}</span><span class="tab">문의</span></div>
     ${detailImages}
-    ${p.model ? `<p class="model-info">${p.model.height || p.model.weight ? `<span>모델 사이즈 : ${[p.model.height ? `${p.model.height}cm` : "", p.model.weight ? `${p.model.weight}kg` : ""].filter(Boolean).join("/ ")}</span>` : ""}${p.model.size ? `<span>착용 사이즈 : ${p.model.size.toLowerCase()}</span>` : ""}</p>` : ""}
+    ${p.model ? `<p class="model-info">모델 사이즈 : ${reviewEscape(p.model.height)}cm/ ${reviewEscape(p.model.weight)}kg　착용 사이즈 : ${reviewEscape(p.model.size.toLowerCase())}</p>` : ""}
     ${sizeTable}
     <p class="notice">배송: 결제 후 1~3일 이내 출고 · 교환/반품: 수령 후 7일 이내 신청 가능</p>
     <div class="bottom-bar">
@@ -327,7 +428,7 @@ function OptionSheet(p) {
 
 // Native modal keeps the option selection and keyboard focus intact underneath.
 function openMeasure() {
-  const p = findProduct(state.productId);
+  const p = reviewedProduct(state.productId);
   if (state.page !== "detail" || !p.measure) return;
   const dialog = document.createElement("dialog");
   dialog.className = "measure-dialog";
@@ -345,10 +446,14 @@ function openMeasure() {
   const outline = p.shape === "pants"
     ? 'M110 35H210L225 220H175L160 100L145 220H95Z'
     : 'M115 40L80 60L60 105L100 120L110 95V215H210V95L220 120L260 105L240 60L205 40L185 50H135Z';
+  // Only illustrate known positions for the original garment shapes. New measurement
+  // names (e.g. waist circumference vs flat width) stay distinct, without guessed diagrams.
+  const illustrated = ['pants', 'tee', 'shirt', 'cardigan'].includes(p.shape) ? p.measure.cols.filter(c => Object.hasOwn(lines, c)) : [];
+  const diagram = illustrated.length ? `<svg viewBox="0 0 320 250" role="img" aria-label="${reviewEscape(illustrated.join(', '))} 위치 안내"><path d="${outline}" fill="#E5EAF0" stroke="#738297" stroke-width="2"/><g fill="#344B68" stroke="#344B68" stroke-width="1.5" font-size="12" text-anchor="middle">${illustrated.map(c => lines[c]).join("")}</g></svg>` : '';
   dialog.innerHTML = `<header><h2 id="measure-title">실측 사이즈 (cm)</h2><button autofocus onclick="this.closest('dialog').close()" aria-label="닫기">✕</button></header>
-    <svg viewBox="0 0 320 250" role="img" aria-label="${p.measure.cols.join(', ')} 위치 안내"><path d="${outline}" fill="#E5EAF0" stroke="#738297" stroke-width="2"/><g fill="#344B68" stroke="#344B68" stroke-width="1.5" font-size="12" text-anchor="middle">${p.measure.cols.map(c => lines[c] || "").join("")}</g></svg>
-    <table><caption>${p.name}</caption><thead><tr><th scope="col">사이즈</th>${p.measure.cols.map(c => `<th scope="col">${c}</th>`).join("")}</tr></thead><tbody>${Object.entries(p.measure.rows).map(([size, values]) => `<tr class="${size === state.selectedSize ? "selected-row" : ""}"><th scope="row">${size}</th>${values.map(v => `<td>${v}</td>`).join("")}</tr>`).join("")}</tbody></table>
-    <p class="measure-note">그림은 측정 부위의 위치를 안내합니다.</p>`;
+    ${diagram}
+    <table><caption>${p.name}</caption><thead><tr><th scope="col">사이즈</th>${p.measure.cols.map(c => `<th scope="col">${reviewEscape(c)}</th>`).join("")}</tr></thead><tbody>${Object.entries(p.measure.rows).map(([size, values]) => `<tr class="${size === state.selectedSize ? "selected-row" : ""}"><th scope="row">${reviewEscape(size)}</th>${values.map(v => `<td>${reviewEscape(v)}</td>`).join("")}</tr>`).join("")}</tbody></table>
+    <p class="measure-note">${diagram ? "그림은 위치 안내가 있는 항목만 표시합니다. " : ""}측정 기준은 표의 항목명을 확인해주세요.</p>`;
   const previousOverflow = document.body.style.overflow;
   dialog.addEventListener("close", () => { document.body.style.overflow = previousOverflow; dialog.remove(); }, { once: true });
   dialog.addEventListener("click", event => { if (event.target === dialog) { const r = dialog.getBoundingClientRect(); if (event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom) dialog.close(); } });
@@ -406,7 +511,25 @@ function render() {
   const pages = { home: HomePage, detail: DetailPage, cart: CartPage, done: DonePage };
   document.getElementById("app").innerHTML = pages[state.page]();
 }
+function refreshReviewedInfo() {
+  loadReviewStore();
+  if (state.page !== 'detail') return;
+  // Close a stale modal immediately; the next opening reads the current review data.
+  document.querySelector('.measure-dialog')?.close();
+  render();
+}
+window.addEventListener('storage', event => {
+  if (event.key === ProductReview.key || event.key === null) refreshReviewedInfo();
+});
+window.addEventListener('pageshow', refreshReviewedInfo);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshReviewedInfo(); });
+function scheduleExposureBoundary() {
+  const midnight = Date.parse(ProductReview.today() + 'T00:00:00+09:00') + 86400000;
+  setTimeout(() => { refreshReviewedInfo(); scheduleExposureBoundary(); }, Math.max(100, midnight - Date.now()));
+}
+loadReviewStore();
 render();
+scheduleExposureBoundary();
 </script>
 </body>
 </html>
