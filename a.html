@@ -390,7 +390,7 @@ function DetailPage() {
     </div>
     <div class="tabs"><span class="tab on">상품정보</span><span class="tab">리뷰 ${p.reviews}</span><span class="tab">문의</span></div>
     ${detailImages}
-    ${p.model ? `<p class="model-info">모델 사이즈 : ${reviewEscape(p.model.height)}cm/ ${reviewEscape(p.model.weight)}kg　착용 사이즈 : ${reviewEscape(p.model.size.toLowerCase())}</p>` : ""}
+    ${p.model ? `<p class="model-info">모델 사이즈 : ${reviewEscape(p.model.height)}cm/ ${reviewEscape(p.model.weight)}kg　착용 사이즈 : <span lang="en" translate="no" class="notranslate">${reviewEscape(p.model.size.toUpperCase())}</span></p>` : ""}
     ${sizeTable}
     <p class="notice">배송: 결제 후 1~3일 이내 출고 · 교환/반품: 수령 후 7일 이내 신청 가능</p>
     <div class="bottom-bar">

@@ -445,14 +445,14 @@ function measurementEditor(item) {
   const data = item.data;
   return `<p class="editor-help">등록할 항목만 추가하고, 각 사이즈의 수치(cm)를 입력해주세요. 없는 항목은 삭제해주세요.<br>허리, 허리둘레, 허리단면은 서로 다른 항목이에요. 이름과 수치를 그대로 사용하며 환산하지 않아요.</p>
     ${data.cols.length ? `<div class="table-scroll"><table><caption class="muted">사이즈별 실측 항목과 수치(cm)</caption><thead><tr><th scope="col">사이즈</th>${data.cols.map((name, i) => `<th scope="col"><input type="text" data-col="${i}" value="${e(name)}" aria-label="실측 항목 ${i + 1}" placeholder="항목 이름" required><button class="remove-column" type="button" data-remove="${i}" aria-label="${e(name || '새 항목')} 항목 삭제">삭제</button></th>`).join('')}</tr></thead>
-    <tbody>${product().sizes.map(s => `<tr><th scope="row">${e(s.size)}</th>${data.cols.map((name, i) => `<td><input type="text" inputmode="decimal" data-size="${e(s.size)}" data-value="${i}" value="${e(data.rows[s.size]?.[i])}" aria-label="${e(s.size)} ${e(name || `항목 ${i + 1}`)} (cm)" placeholder="cm" required></td>`).join('')}</tr>`).join('')}</tbody></table></div>` : '<p class="empty">등록된 실측 항목이 없어요. 확인된 항목과 수치만 입력해주세요.</p>'}
+    <tbody>${product().sizes.map(s => `<tr><th scope="row" lang="en" translate="no" class="notranslate">${e(s.size)}</th>${data.cols.map((name, i) => `<td><input type="text" inputmode="decimal" data-size="${e(s.size)}" data-value="${i}" value="${e(data.rows[s.size]?.[i])}" aria-label="${e(s.size)} ${e(name || `항목 ${i + 1}`)} (cm)" placeholder="cm" required></td>`).join('')}</tr>`).join('')}</tbody></table></div>` : '<p class="empty">등록된 실측 항목이 없어요. 확인된 항목과 수치만 입력해주세요.</p>'}
     <button class="button" type="button" data-add>항목 추가</button>`;
 }
 function modelEditor(item) {
   return `<div class="fields">
     <label>모델 키(cm)<input type="text" inputmode="decimal" data-model="height" value="${e(item.data.height)}" required></label>
     <label>모델 몸무게(kg)<input type="text" inputmode="decimal" data-model="weight" value="${e(item.data.weight)}" required></label>
-    <div><label for="model-size">모델 착용 사이즈</label><select id="model-size" data-model="size" required><option value="">선택해주세요</option>${product().sizes.map(s => `<option value="${e(s.size)}" ${item.data.size === s.size ? 'selected' : ''}>${e(s.size)}</option>`).join('')}</select></div>
+    <div><label for="model-size">모델 착용 사이즈</label><select id="model-size" data-model="size" lang="en" translate="no" class="notranslate" required><option value="" lang="ko">선택해주세요</option>${product().sizes.map(s => `<option value="${e(s.size)}" lang="en" translate="no" class="notranslate" ${item.data.size === s.size ? 'selected' : ''}>${e(s.size)}</option>`).join('')}</select></div>
   </div>`;
 }
 function panel(kind) {
